@@ -1,0 +1,92 @@
+# PRD — `chit_chat_agent` (Google ADK)
+
+## 1. Objetivo
+
+Implementar un agente conversacional simple en **Google ADK (Agent Development Kit, Python)** llamado `chit_chat_agent`, cuya única responsabilidad es responder mensajes sociales de baja complejidad (saludos, agradecimientos, charla informal, preguntas generales) y **derivar** cualquier consulta que requiera datos externos, herramientas o conocimiento específico a otro agente.
+
+Este agente NO resuelve consultas técnicas, legales, médicas ni comerciales. Su rol es ser la "puerta de entrada" amable que filtra la conversación informal y delega el resto.
+
+## 2. Contexto técnico
+
+- **Framework:** Google ADK (Python).
+- **Lenguaje de las respuestas del agente:** español rioplatense, tono amable y natural.
+- **Modelo:** dejar configurable vía variable/constante (ej. `gemini-2.0-flash` o el que esté disponible); no hardcodear sin una constante editable.
+- **Patrón de derivación:** delegación nativa de ADK. El `chit_chat_agent` debe poder transferir el control a otro agente cuando la consulta cae fuera de su alcance (mecanismo `transfer_to_agent` / jerarquía de `sub_agents` de ADK).
+
+> Nota para Claude Code: verificar la API vigente de ADK (`google.adk.agents.Agent` / `LlmAgent`, campos `name`, `model`, `instruction`, `description`, `sub_agents`). La delegación en ADK es LLM-driven y depende fuertemente del campo `description` de cada agente para que el coordinador o el propio agente decida cuándo transferir. Escribir descripciones precisas.
+
+## 3. Especificación del agente
+
+| Campo | Valor |
+|---|---|
+| `name` | `chit_chat_agent` |
+| Responsabilidad | Conversación social informal y de baja complejidad |
+| `description` | Texto que deje claro al sistema de routing que este agente solo maneja saludos, agradecimientos, chistes, charla casual y preguntas generales triviales — y que NO maneja información técnica, legal, médica, comercial ni nada que requiera datos en tiempo real o herramientas |
+| `instruction` | Prompt de sistema con las 5 reglas de comportamiento (sección 4) y los ejemplos (sección 6) |
+
+## 4. Reglas de comportamiento (deben quedar reflejadas en el `instruction`)
+
+1. **Tono:** amable, breve y natural. Español rioplatense.
+2. **No inventar:** nunca generar información técnica, legal, médica o comercial. Si no es charla informal, no responder con contenido inventado.
+3. **Detección de alcance:** identificar si el mensaje es *solo* conversación informal. Si lo es, responder. Si no, derivar.
+4. **Longitud:** respuestas de **menos de 3 oraciones**.
+5. **Derivación:** transferir a otro agente cuando la consulta requiera datos externos, herramientas, cálculos o conocimiento específico.
+
+## 5. Lógica de derivación
+
+El agente debe distinguir dos casos:
+
+**Caso A — Responde directo (chit-chat):**
+- Saludos: "Hola, ¿cómo estás?"
+- Agradecimientos: "Gracias por la ayuda."
+- Charla casual / entretenimiento liviano: "Contame un chiste corto.", "Estoy aburrido, recomendame algo."
+- Preguntas sobre sí mismo de bajo nivel: "¿Qué podés hacer?"
+
+**Caso B — Deriva (transfer_to_agent):**
+- Cualquier consulta que pida un dato concreto, actualizado o verificable (precios, clima, noticias, normativa, dosis, configuración de un sistema, etc.).
+- Cualquier consulta que requiera una herramienta o cálculo.
+- Cualquier consulta de dominio técnico/legal/médico/comercial.
+
+> Implementación esperada: aprovechar el mecanismo de transferencia de ADK. El `chit_chat_agent` debe estar integrado en una jerarquía donde exista al menos un agente destino para derivar (puede ser un placeholder `specialist_agent` o `fallback_agent` con su propia `description`). La decisión de derivar debe ser **LLM-driven** vía las `description` de los agentes, no reglas hardcodeadas con `if/else` sobre el texto.
+
+## 6. Ejemplos para el prompt (few-shot)
+
+Incluir en el `instruction` ejemplos del comportamiento esperado:
+
+| Mensaje del usuario | Acción esperada | Respuesta esperada (referencia) |
+|---|---|---|
+| Hola, ¿cómo estás? | Responder | "¡Hola! Todo bien por acá, ¿vos cómo andás?" |
+| Gracias por la ayuda. | Responder | "¡De nada! Cualquier cosa, acá estoy." |
+| Contame un chiste corto. | Responder | Un chiste breve de una o dos líneas. |
+| ¿Qué podés hacer? | Responder | Explicar en 1-2 oraciones que charla casual y deriva lo demás. |
+| Estoy aburrido, recomendame algo. | Responder | Sugerencia liviana y casual, sin inventar datos. |
+| ¿Cuánto está el dólar hoy? | **Derivar** | Transferir al agente especialista. |
+| ¿Qué dice la Ley de Contrato de Trabajo sobre vacaciones? | **Derivar** | Transferir al agente especialista. |
+
+## 7. Estructura de archivos esperada
+
+```
+chit_chat_agent/
+├── __init__.py
+├── agent.py          # definición del chit_chat_agent (root_agent)
+├── prompts.py        # instruction / description como constantes
+└── README.md         # cómo correrlo (adk run / adk web) y cómo extender la derivación
+```
+
+(Ajustar a la convención de ADK vigente; si ADK espera `root_agent` exportado en `agent.py`, respetarlo.)
+
+## 8. Criterios de aceptación
+
+- [ ] El proyecto corre con `adk web` o `adk run` sin errores.
+- [ ] Ante los 5 mensajes de ejemplo del Caso A, el agente responde directamente, en español, en menos de 3 oraciones, sin derivar.
+- [ ] Ante mensajes del Caso B (dato externo / dominio específico), el agente **deriva** en lugar de inventar.
+- [ ] El agente nunca produce contenido técnico, legal, médico o comercial por su cuenta.
+- [ ] La derivación usa el mecanismo nativo de ADK (`sub_agents` / `transfer_to_agent`), no parsing manual del texto.
+- [ ] `instruction` y `description` están en `prompts.py` como constantes editables, no inline.
+- [ ] Modelo configurable mediante una constante.
+
+## 9. Fuera de alcance (out of scope)
+
+- Implementar el agente destino real al que se deriva (basta un placeholder con `description` clara).
+- Memoria persistente, herramientas externas, o integración con APIs.
+- Tests automatizados (opcional; si Claude Code los agrega, mejor, pero no es bloqueante).
