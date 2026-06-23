@@ -1,7 +1,7 @@
 """Constantes editables para el chit_chat_agent: modelo, instruction y descriptions."""
 
 # Modelo configurable. Cambiar acá si se quiere usar otro modelo Gemini disponible.
-MODEL = "gemini-2.0-flash"
+MODEL = "gemini-2.5-flash"
 
 CHIT_CHAT_DESCRIPTION = (
     "Agente de charla social informal en español rioplatense. Maneja ÚNICAMENTE "
